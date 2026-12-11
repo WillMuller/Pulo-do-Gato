@@ -1,0 +1,1463 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark" />
+    <link rel="icon" href="data:," />
+    <title>Pulo do Gato</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;700;800&display=swap" rel="stylesheet" />
+    <style>
+      * { box-sizing: border-box; }
+      html, body { margin: 0; padding: 0; }
+      body {
+        font-family: "Baloo 2", system-ui, -apple-system, sans-serif;
+        background: #06071a;
+        background-image: radial-gradient(1200px 600px at 50% -10%, #23235e 0%, #06071a 60%);
+        color: #fff;
+        min-height: 100dvh;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        padding-bottom: max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px));
+        -webkit-tap-highlight-color: transparent;
+      }
+      main { width: 100%; max-width: 1060px; padding: 10px 10px 6px; }
+      #stage {
+        position: relative;
+        width: 100%;
+        aspect-ratio: 16 / 9;
+        border-radius: 18px;
+        overflow: hidden;
+        background: #0d1030;
+        box-shadow: 0 18px 50px rgba(0,0,0,.55), 0 0 0 2px rgba(255,255,255,.06);
+        touch-action: none;
+        user-select: none;
+        -webkit-user-select: none;
+      }
+      canvas { display: block; width: 100%; height: 100%; }
+
+      /* ---------- HUD (faixa própria ACIMA do palco) ---------- */
+      .hud {
+        display: flex; align-items: center; gap: 6px;
+        flex-wrap: wrap;
+        padding: 8px 10px;
+        margin-bottom: 8px;
+        background: rgba(13, 16, 48, .85);
+        border: 2px solid rgba(255,255,255,.10);
+        border-radius: 16px;
+      }
+      .chip {
+        display: inline-flex; align-items: center; gap: 5px;
+        background: rgba(10, 12, 40, .72);
+        border: 1.5px solid rgba(255,255,255,.16);
+        border-radius: 999px;
+        padding: 3px 11px 3px 9px;
+        font-weight: 800; font-size: 15px; line-height: 1.25;
+        white-space: nowrap;
+      }
+      .chip svg { flex: none; }
+      .hearts { color: #ff5d7a; letter-spacing: 2px; font-size: 16px; }
+      .hearts .off { color: rgba(255,255,255,.22); }
+      .hud .spacer { flex: 1; }
+      .icon-btn {
+        pointer-events: auto;
+        width: 40px; height: 40px; min-height: 40px;
+        border-radius: 50%;
+        border: 1.5px solid rgba(255,255,255,.2);
+        background: rgba(10, 12, 40, .78);
+        color: #fff; font-size: 18px; font-weight: 800;
+        display: inline-flex; align-items: center; justify-content: center;
+        cursor: pointer; padding: 0;
+      }
+      .icon-btn:active { transform: scale(.93); }
+      #levelChip { max-width: 34vw; overflow: hidden; text-overflow: ellipsis; }
+
+      /* ---------- Barra do chefão ---------- */
+      #bossbar {
+        position: absolute; top: 12px; left: 50%; transform: translateX(-50%);
+        width: min(420px, 70%);
+        display: none; z-index: 5; text-align: center;
+      }
+      #bossbar .bname { font-weight: 800; font-size: 14px; text-shadow: 0 2px 6px #000; letter-spacing: .4px; }
+      #bossbar .btrack {
+        height: 12px; border-radius: 999px; margin-top: 2px;
+        background: rgba(0,0,0,.55); border: 1.5px solid rgba(255,255,255,.35);
+        overflow: hidden;
+      }
+      #bossFill { height: 100%; width: 100%; background: linear-gradient(90deg, #ff5d7a, #ff9f43); border-radius: 999px; transition: width .25s; }
+
+      /* ---------- Controles de toque (faixa própria ABAIXO do palco) ---------- */
+      .touch {
+        display: none; justify-content: flex-start; align-items: center;
+        padding: 10px 4px 0;
+      }
+      .touch .group { display: flex; gap: 12px; pointer-events: none; }
+      .tbtn {
+        pointer-events: auto;
+        width: 66px; height: 66px; min-height: 66px;
+        border-radius: 50%;
+        border: 2px solid rgba(255,255,255,.35);
+        background: rgba(12, 14, 46, .62);
+        color: #fff; font-size: 26px; font-weight: 800;
+        display: flex; align-items: center; justify-content: center;
+        cursor: pointer; padding: 0; touch-action: none;
+      }
+      .tbtn.on { background: rgba(255,255,255,.38); }
+      /* Botões de toque só aparecem durante a partida (classe .live,
+         ligada pelo JS quando o jogo está rodando). */
+      @media (pointer: coarse) { .touch.live { display: flex; } }
+      @media (max-width: 700px) { .touch.live { display: flex; } }
+
+      /* ---------- Telas (menu, pausa, etc.) ---------- */
+      .overlay {
+        position: absolute; inset: 0; z-index: 10;
+        display: none; align-items: center; justify-content: center;
+        background: rgba(4, 5, 22, .58);
+        backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px);
+        padding: 14px;
+      }
+      .overlay.show { display: flex; }
+      .card {
+        background: rgba(14, 16, 48, .92);
+        border: 2px solid rgba(255,255,255,.14);
+        border-radius: 22px;
+        padding: 20px 22px;
+        max-width: 430px; width: 100%;
+        text-align: center;
+        box-shadow: 0 20px 60px rgba(0,0,0,.6);
+        max-height: 100%; overflow-y: auto;
+      }
+      .card h1 {
+        margin: 0 0 2px; font-size: clamp(30px, 6.5vw, 46px); font-weight: 800; line-height: 1.05;
+        color: #ffb340; text-shadow: 0 3px 0 #b35c00, 0 6px 18px rgba(0,0,0,.5);
+      }
+      .card h2 { margin: 0 0 6px; font-size: clamp(24px, 5vw, 34px); font-weight: 800; color: #ffd97a; }
+      .card p { margin: 6px 0; font-size: 16px; line-height: 1.45; color: #e8e9ff; }
+      .card .sub { color: #aab; color: #b9bce8; font-size: 14.5px; }
+      .record-line { font-weight: 800; color: #7be3ff; }
+      .btn {
+        display: inline-block;
+        border: none; cursor: pointer;
+        font-family: inherit; font-weight: 800;
+        font-size: 19px; color: #3a1c00;
+        background: linear-gradient(180deg, #ffc95e, #ff9d2e);
+        border-radius: 999px;
+        padding: 12px 30px; min-height: 50px;
+        box-shadow: 0 5px 0 #c46a00, 0 10px 22px rgba(0,0,0,.4);
+        margin: 10px 4px 2px;
+      }
+      .btn:active { transform: translateY(3px); box-shadow: 0 2px 0 #c46a00; }
+      .btn.ghost {
+        background: rgba(255,255,255,.1); color: #fff;
+        box-shadow: 0 5px 0 rgba(0,0,0,.35);
+        border: 1.5px solid rgba(255,255,255,.25);
+        font-size: 16px; padding: 10px 22px; min-height: 46px;
+      }
+      .howto {
+        text-align: left; margin: 12px auto 2px; max-width: 340px;
+        background: rgba(255,255,255,.06); border-radius: 14px; padding: 10px 14px;
+      }
+      .howto p { margin: 4px 0; font-size: 14.5px; }
+      .howto b { color: #ffd97a; }
+      .stats-row { display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; margin: 10px 0 2px; }
+      .stat {
+        background: rgba(255,255,255,.07); border-radius: 14px; padding: 8px 14px; min-width: 96px;
+      }
+      .stat .v { font-size: 22px; font-weight: 800; color: #ffd97a; line-height: 1.1; }
+      .stat .l { font-size: 12.5px; color: #b9bce8; font-weight: 700; }
+
+      /* ---------- Escolha de gato ---------- */
+      .card.wide { max-width: 580px; }
+      .cat-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 12px 0 4px; }
+      .cat-card {
+        font-family: inherit; cursor: pointer; color: #fff;
+        background: rgba(255,255,255,.06);
+        border: 2px solid rgba(255,255,255,.14);
+        border-radius: 16px; padding: 8px 6px 10px;
+        display: flex; flex-direction: column; align-items: center; gap: 2px;
+        min-height: 44px;
+      }
+      .cat-card:active { transform: scale(.97); }
+      .cat-card canvas { width: 100%; max-width: 104px; height: auto; }
+      .cat-card.sel { border-color: #ffb340; background: rgba(255,179,64,.15); box-shadow: 0 0 0 2px rgba(255,179,64,.35); }
+      .cat-name { font-weight: 800; font-size: 16.5px; line-height: 1.15; }
+      .cat-ability { font-weight: 800; font-size: 12.5px; color: #7be3ff; line-height: 1.25; }
+      .cat-desc { font-size: 12px; color: #b9bce8; line-height: 1.35; }
+      #menuCat b { color: #ffd97a; }
+      @media (max-width: 700px) {
+        .cat-grid { grid-template-columns: repeat(2, 1fr); gap: 8px; }
+        .cat-desc { display: none; }
+      }
+
+      .hint-bar {
+        margin: 10px 2px 0; font-size: 14px; color: #9aa0d8; text-align: center; line-height: 1.5;
+      }
+      .hint-bar b { color: #d7d9ff; }
+      .hint-bar .touch-hint { display: none; }
+      @media (pointer: coarse) {
+        .hint-bar .kb { display: none; }
+        .hint-bar .touch-hint { display: block; }
+      }
+      /* Telas pequenas: o palco 16:9 é baixinho, então as telas (menu, pausa,
+         fim de fase) viram tela cheia — o cartão fica longe dos botões de toque. */
+      @media (max-width: 700px) {
+        .overlay { position: fixed; }
+      }
+      /* Telas pequenas: o menu fica compacto para caber sem rolagem. */
+      @media (max-width: 700px) {
+        .card { padding: 13px 16px; border-radius: 18px; }
+        .card h1 { font-size: 31px; }
+        .card p { font-size: 14.5px; margin: 4px 0; }
+        .btn { font-size: 18px; padding: 11px 26px; min-height: 48px; margin-top: 7px; }
+        #ovMenu .howto, #ovMenu .desc { display: none; }
+        .chip { font-size: 12.5px; padding: 2px 8px 2px 7px; gap: 4px; }
+        .hearts { font-size: 13px; letter-spacing: 1px; }
+        .chip svg { height: 12px; width: auto; }
+        .icon-btn { width: 32px; height: 32px; min-height: 32px; font-size: 15px; }
+      }
+      /* Celulares estreitos: o HUD quebra em duas linhas dentro da barra —
+         corações, pontos, moedas e peixes em cima; fase e botões embaixo,
+         alinhados à direita. Nada fica para fora da barra. */
+      @media (max-width: 560px) {
+        .hud { row-gap: 5px; padding: 7px 8px; }
+        .hud .spacer { flex: 0 0 100%; height: 0; }
+        #btnMute { margin-left: auto; }
+      }
+      @media (max-width: 640px) { #lvlWorld { display: none; } }
+      #rotateHint { display: none; }
+      @media (orientation: portrait) and (max-width: 700px) { #rotateHint { display: block; } }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div class="hud">
+        <span class="chip hearts" id="hearts" aria-label="Vidas">♥♥♥</span>
+        <span class="chip" id="scoreChip">0 pts</span>
+        <span class="chip" title="Moedas">
+          <svg width="15" height="15" viewBox="0 0 20 20"><circle cx="10" cy="10" r="8.5" fill="#ffd23e" stroke="#d99a00" stroke-width="2"/><circle cx="10" cy="10" r="4.5" fill="none" stroke="#d99a00" stroke-width="1.6"/></svg>
+          <span id="coinCount">0</span>
+        </span>
+        <span class="chip" title="Peixes">
+          <svg width="19" height="15" viewBox="0 0 24 18"><path d="M2 9 C6 3.5 12 2 17 5 L22 2.5 L21 9 L22 15.5 L17 13 C12 16 6 14.5 2 9 Z" fill="#ff9f43" stroke="#d96f00" stroke-width="1.4"/><circle cx="7.5" cy="8" r="1.5" fill="#20304a"/></svg>
+          <span id="fishCount">0</span>
+        </span>
+        <span class="spacer"></span>
+        <span class="chip" id="levelChip"><span id="lvlPhase">Fase 1</span><span id="lvlWorld"></span></span>
+        <button class="icon-btn" id="btnMute" aria-label="Som ligado ou desligado">🔊</button>
+        <button class="icon-btn" id="btnPause" aria-label="Pausar">II</button>
+      </div>
+
+      <div id="stage">
+        <canvas id="game" width="960" height="540"></canvas>
+
+        <div id="bossbar">
+          <div class="bname" id="bossName">Chefão</div>
+          <div class="btrack"><div id="bossFill"></div></div>
+        </div>
+
+        <div class="overlay show" id="ovMenu">
+          <div class="card">
+            <h1>Pulo do Gato</h1>
+            <p class="desc">Um gatinho corajoso atravessa os telhados da cidade à noite, juntando peixes e moedas — e fugindo dos corvos!</p>
+            <p class="record-line" id="menuRecord">Recorde: 0 pts</p>
+            <p class="sub" id="menuCat">Seu gato: <b id="menuCatName">Laranjinha</b> · <span id="menuCatAbility">Equilibrado</span></p>
+            <button class="btn" id="btnPlay">▶ Jogar</button>
+            <div class="howto">
+              <p><b>Correr:</b> setas ◀ ▶ ou botões na tela</p>
+              <p><b>Pular:</b> seta ▲, espaço ou toque na tela do jogo</p>
+              <p><b>Pulo duplo:</b> pule de novo no ar!</p>
+              <p><b>Corvos:</b> pule em cima deles para derrotar. Encostar de lado machuca!</p>
+              <p><b>Chefão:</b> no fim de cada mundo, acerte pulando na cabeça dele.</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="overlay" id="ovCats">
+          <div class="card wide">
+            <h2>Escolha seu gato</h2>
+            <p class="sub">Cada gato tem uma habilidade especial. Toque em um para escolher.</p>
+            <div class="cat-grid" id="catGrid"></div>
+            <button class="btn" id="btnStartCat">▶ Jogar</button>
+            <button class="btn ghost" id="btnBackCats">Voltar</button>
+          </div>
+        </div>
+
+        <div class="overlay" id="ovPause">
+          <div class="card">
+            <h2>Pausado</h2>
+            <p class="sub">O gatinho está descansando no telhado.</p>
+            <button class="btn" id="btnResume">Continuar</button><br />
+            <button class="btn ghost" id="btnRestartLevel">Reiniciar a fase</button>
+            <button class="btn ghost" id="btnChangeCat">Trocar de gato</button>
+            <button class="btn ghost" id="btnQuitMenu">Voltar ao menu</button>
+          </div>
+        </div>
+
+        <div class="overlay" id="ovClear">
+          <div class="card">
+            <h2 id="clearTitle">Fase completa!</h2>
+            <p id="clearMsg">O gatinho chegou ao fim do telhado.</p>
+            <div class="stats-row">
+              <div class="stat"><div class="v" id="clearFish">0/0</div><div class="l">PEIXES</div></div>
+              <div class="stat"><div class="v" id="clearCoins">0</div><div class="l">MOEDAS</div></div>
+              <div class="stat"><div class="v" id="clearScore">0</div><div class="l">PONTOS</div></div>
+            </div>
+            <button class="btn" id="btnNext">Próxima fase ▶</button>
+          </div>
+        </div>
+
+        <div class="overlay" id="ovOver">
+          <div class="card">
+            <h2>Fim de jogo</h2>
+            <p>O gatinho usou todas as vidas. Que tal tentar de novo?</p>
+            <div class="stats-row">
+              <div class="stat"><div class="v" id="overScore">0</div><div class="l">PONTOS</div></div>
+              <div class="stat"><div class="v" id="overRecord">0</div><div class="l">RECORDE</div></div>
+            </div>
+            <button class="btn" id="btnAgain">Jogar de novo</button><br />
+            <button class="btn ghost" id="btnOverMenu">Voltar ao menu</button>
+          </div>
+        </div>
+
+        <div class="overlay" id="ovWin">
+          <div class="card">
+            <h2>Você venceu!</h2>
+            <p>O gatinho conquistou todos os telhados da cidade e derrotou o Rei Corvo. A noite é dele!</p>
+            <div class="stats-row">
+              <div class="stat"><div class="v" id="winScore">0</div><div class="l">PONTOS</div></div>
+              <div class="stat"><div class="v" id="winFish">0</div><div class="l">PEIXES</div></div>
+              <div class="stat"><div class="v" id="winRecord">0</div><div class="l">RECORDE</div></div>
+            </div>
+            <button class="btn" id="btnWinAgain">Jogar de novo</button><br />
+            <button class="btn ghost" id="btnWinMenu">Voltar ao menu</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="touch" id="touch">
+        <div class="group">
+          <button class="tbtn" id="btnLeft" aria-label="Andar para a esquerda">◀</button>
+          <button class="tbtn" id="btnRight" aria-label="Andar para a direita">▶</button>
+        </div>
+      </div>
+
+      <p class="hint-bar">
+        <span class="kb"><b>Teclado:</b> ◀ ▶ ou A/D para correr · ▲, W ou Espaço para pular (2× = pulo duplo) · P pausa · M mudo</span>
+        <span class="touch-hint"><b>Na tela:</b> ◀ ▶ para correr · toque em qualquer lugar do jogo para pular — toque de novo no ar para o pulo duplo · pule nos corvos para derrotá-los.</span>
+        <span id="rotateHint">Dica: vire o celular de lado para enxergar mais longe nos telhados.</span>
+      </p>
+    </main>
+
+    <script>
+      "use strict";
+      /* ============================================================
+         PULO DO GATO — plataforma 2D em canvas
+         ============================================================ */
+      const W = 960, H = 540;
+      const canvas = document.getElementById("game");
+      const ctx = canvas.getContext("2d");
+
+      const $ = (id) => document.getElementById(id);
+      const clamp = (v, a, b) => v < a ? a : (v > b ? b : v);
+      const overlap = (a, b) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+
+      /* ---------------- Recorde (salvo no aparelho) ---------------- */
+      let record = 0;
+      try { record = parseInt(localStorage.getItem("pulo-do-gato-recorde") || "0", 10) || 0; } catch (e) { record = 0; }
+      function saveRecord() {
+        if (G.score > record) {
+          record = G.score;
+          try { localStorage.setItem("pulo-do-gato-recorde", String(record)); } catch (e) {}
+        }
+      }
+
+      /* ---------------- Gatos jogáveis ----------------
+         Cada gato tem paleta própria (usada no desenho em canvas),
+         um padrão de pelagem e uma habilidade que vale no jogo:
+         speed = velocidade de corrida · jump = altura do pulo ·
+         lives = corações no início · fishMult = pontos por peixe ·
+         maxJumps = quantos pulos no ar (2 = pulo duplo, 3 = triplo). */
+      const CATS = [
+        { id: "laranja", name: "Laranjinha", ability: "Equilibrado", pattern: "listras",
+          desc: "O gato original dos telhados: bom em tudo, sem fraquezas.",
+          speed: 1, jump: 1, lives: 3, fishMult: 1, maxJumps: 2,
+          pal: { body: "#f59a3d", limb: "#e07f2e", tip: "#f7a94b", stripe: "#d97706", belly: "#ffd9a3", muzzle: "#ffe9c9", ear: "#ffb3c1", eye: "#20304a", whisker: "rgba(255,255,255,.75)" } },
+        { id: "preto", name: "Sombra", ability: "Corre mais rápido", pattern: "liso",
+          desc: "Um vulto na noite: ninguém acompanha a velocidade dele.",
+          speed: 1.28, jump: 1, lives: 3, fishMult: 1, maxJumps: 2,
+          pal: { body: "#34344c", limb: "#26263a", tip: "#555572", stripe: "#26263a", belly: "#4c4c68", muzzle: "#40405c", ear: "#9a86c8", eye: "#ffd23e", whisker: "rgba(255,255,255,.6)" } },
+        { id: "branco", name: "Neve", ability: "Uma vida extra", pattern: "liso",
+          desc: "Branquinha e sortuda: começa a aventura com 4 corações.",
+          speed: 1, jump: 1, lives: 4, fishMult: 1, maxJumps: 2,
+          pal: { body: "#f4f4fa", limb: "#d8d8e8", tip: "#ffffff", stripe: "#c9c9dd", belly: "#ffffff", muzzle: "#ffffff", ear: "#ffb3c1", eye: "#3a6bd8", whisker: "rgba(120,125,160,.75)" } },
+        { id: "cinza", name: "Tigrão", ability: "Pula mais alto", pattern: "listras",
+          desc: "Pernas de mola: o pulo dele alcança os telhados mais altos.",
+          speed: 1, jump: 1.17, lives: 3, fishMult: 1, maxJumps: 2,
+          pal: { body: "#9aa3b8", limb: "#7d869c", tip: "#bcc3d2", stripe: "#5f6879", belly: "#e2e7f1", muzzle: "#eef1f8", ear: "#ffb3c1", eye: "#20304a", whisker: "rgba(255,255,255,.8)" } },
+        { id: "siames", name: "Siam", ability: "Peixes valem o dobro", pattern: "siames",
+          desc: "Faro fino para peixe: cada peixe pescado rende 200 pontos.",
+          speed: 1, jump: 1, lives: 3, fishMult: 2, maxJumps: 2,
+          pal: { body: "#e9d8be", limb: "#5a4030", tip: "#5a4030", stripe: "#5a4030", belly: "#f5ecd9", muzzle: "#5a4030", ear: "#5a4030", eye: "#57b6ff", whisker: "rgba(255,255,255,.8)" } },
+        { id: "tricolor", name: "Mimi", ability: "Pulo triplo", pattern: "calico",
+          desc: "A tricolor sortuda consegue dar um terceiro pulo no ar!",
+          speed: 1, jump: 1, lives: 3, fishMult: 1, maxJumps: 3,
+          pal: { body: "#f7f3ec", limb: "#e9e2d2", tip: "#e07f2e", stripe: "#e07f2e", belly: "#ffffff", muzzle: "#ffffff", ear: "#ffb3c1", eye: "#2e7d4f", whisker: "rgba(120,125,160,.75)" } }
+      ];
+      let CAT = CATS[0];
+      try {
+        const savedCat = localStorage.getItem("pulo-do-gato-gato");
+        CAT = CATS.find(c => c.id === savedCat) || CATS[0];
+      } catch (e) { CAT = CATS[0]; }
+      function selectCat(id) {
+        const c = CATS.find(x => x.id === id);
+        if (!c) return;
+        CAT = c;
+        try { localStorage.setItem("pulo-do-gato-gato", c.id); } catch (e) {}
+        updateMenuCat();
+        buildCatGrid();
+      }
+      function updateMenuCat() {
+        $("menuCatName").textContent = CAT.name;
+        $("menuCatAbility").textContent = CAT.ability;
+      }
+
+      /* ---------------- Sons (WebAudio, sem arquivos) ---------------- */
+      let AC = null, muted = false;
+      function audio() {
+        if (!AC) { try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { AC = null; } }
+        if (AC && AC.state === "suspended") AC.resume();
+        return AC;
+      }
+      function tone(f0, f1, dur, type, vol, delay) {
+        if (muted) return;
+        const a = audio(); if (!a) return;
+        const t0 = a.currentTime + (delay || 0);
+        const o = a.createOscillator(), g = a.createGain();
+        o.type = type || "square";
+        o.frequency.setValueAtTime(f0, t0);
+        o.frequency.exponentialRampToValueAtTime(Math.max(30, f1), t0 + dur);
+        g.gain.setValueAtTime(vol || 0.12, t0);
+        g.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
+        o.connect(g); g.connect(a.destination);
+        o.start(t0); o.stop(t0 + dur + 0.02);
+      }
+      const sfx = {
+        jump()  { tone(300, 640, 0.16, "square", 0.10); },
+        djump() { tone(430, 920, 0.16, "square", 0.10); tone(640, 1200, 0.12, "sine", 0.08, 0.03); },
+        coin()  { tone(950, 950, 0.06, "sine", 0.14); tone(1420, 1420, 0.10, "sine", 0.12, 0.055); },
+        fish()  { tone(660, 660, 0.07, "triangle", 0.16); tone(880, 880, 0.07, "triangle", 0.16, 0.07); tone(1180, 1180, 0.12, "triangle", 0.16, 0.14); },
+        stomp() { tone(520, 110, 0.18, "sawtooth", 0.14); },
+        hurt()  { tone(240, 65, 0.32, "sawtooth", 0.16); },
+        bossHit() { tone(700, 140, 0.22, "sawtooth", 0.16); tone(180, 60, 0.3, "square", 0.12, 0.05); },
+        clear() { [523, 659, 784, 1046].forEach((f, i) => tone(f, f, 0.16, "triangle", 0.15, i * 0.11)); },
+        win()   { [523, 659, 784, 1046, 784, 1046, 1318].forEach((f, i) => tone(f, f, 0.2, "triangle", 0.15, i * 0.13)); },
+        over()  { [440, 349, 293, 220].forEach((f, i) => tone(f, f * 0.94, 0.22, "triangle", 0.14, i * 0.16)); }
+      };
+
+      /* ---------------- Estado global ---------------- */
+      const G = {
+        state: "menu",        // menu | playing | paused | clear | over | win
+        time: 0,
+        level: 0,
+        score: 0, coins: 0, fish: 0, lives: CAT.lives,
+        shake: 0,
+        camX: 0,
+        snap: null            // placar no início da fase (para reiniciar)
+      };
+
+      const player = {
+        x: 60, y: 380, w: 38, h: 36, vx: 0, vy: 0,
+        face: 1, onGround: false, groundPlat: null,
+        jumps: 0, coyote: 0, jumpBuffer: 0, invuln: 0, animT: 0, dead: false
+      };
+
+      let LV = null;          // fase atual (runtime)
+      let particles = [];
+      let floaters = [];
+
+      function addParticles(x, y, n, color, spread, up) {
+        for (let i = 0; i < n; i++) {
+          particles.push({
+            x, y,
+            vx: (Math.random() - 0.5) * (spread || 220),
+            vy: -Math.random() * (up || 160) - 30,
+            life: 0.55 + Math.random() * 0.35, max: 0.9,
+            size: 2.5 + Math.random() * 3.5, color
+          });
+        }
+      }
+      function addFloater(x, y, text, color) {
+        floaters.push({ x, y, text, color: color || "#ffd23e", life: 0.95 });
+      }
+
+      /* ============================================================
+         FASES — 3 mundos × 3 fases (a 3ª de cada mundo é o chefão)
+         Plataforma: [x, y, largura]  ·  com movimento: [x, y, largura, "x"|"y", distância, velocidade]
+         Corvo: [x, y, alcance do patrulha, velocidade]
+         ============================================================ */
+      function arcCoins(x, y, n, gap, rise) {
+        const out = [];
+        for (let i = 0; i < n; i++) {
+          const t = n === 1 ? 0 : i / (n - 1);
+          out.push([x + i * gap, y - Math.sin(t * Math.PI) * (rise || 46)]);
+        }
+        return out;
+      }
+      function rowCoins(x, y, n, gap) {
+        const out = [];
+        for (let i = 0; i < n; i++) out.push([x + i * gap, y]);
+        return out;
+      }
+
+      const THEMES = [
+        { skyTop: "#1b2350", skyBot: "#4a2d6e", far: "#2c2560", mid: "#3d3178", roof: "#584a94", roofTop: "#7a68b8", name: "Telhados do Bairro" },
+        { skyTop: "#0e1638", skyBot: "#274069", far: "#1d2a52", mid: "#2c3d68", roof: "#3d4f7d", roofTop: "#5a70a3", name: "Centro da Cidade" },
+        { skyTop: "#080a26", skyBot: "#2a1b52", far: "#181238", mid: "#251a4e", roof: "#372c66", roofTop: "#54478f", name: "Torre da Lua" }
+      ];
+
+      const LEVELS = [
+        /* ---------- MUNDO 1 ---------- */
+        {
+          name: "Fase 1 · Primeiros Telhados", world: 0, worldW: 2050,
+          plats: [[40,440,200],[310,415,150],[530,385,150],[750,420,170],[990,380,150],[1210,420,170],[1450,385,150],[1670,430,300]],
+          crows: [[820,320,55,1.1],[1300,315,65,1.2]],
+          coins: [].concat(arcCoins(255,400,3,42), rowCoins(555,340,3,42), arcCoins(920,395,3,42), rowCoins(1240,375,3,42), arcCoins(1605,400,3,42)),
+          fishes: [[375,368],[825,368],[1290,368],[1750,382]],
+          goal: [1880,430]
+        },
+        {
+          name: "Fase 2 · Chaminés e Antenas", world: 0, worldW: 2380,
+          plats: [[40,440,180],[290,400,130],[480,350,130],[680,395,140],[900,350,60],[1010,350,60],[1120,350,60],[1250,400,150],[1470,360,140],[1690,405,150],[1910,365,140],[2120,420,220]],
+          crows: [[560,285,50,1.3],[960,270,40,1.5],[1560,295,60,1.3],[1980,300,55,1.4]],
+          coins: [].concat(arcCoins(225,415,3,40), rowCoins(505,305,3,40), arcCoins(830,375,3,40), rowCoins(1140,320,2,40), arcCoins(1405,380,3,40), rowCoins(1935,320,3,40), arcCoins(2055,395,3,40)),
+          fishes: [[545,305],[1305,352],[1760,358],[2200,372]],
+          goal: [2245,420]
+        },
+        {
+          name: "Fase 3 · Chefão: O Corvo Capitão", world: 0, worldW: 1560, boss: { name: "Corvo Capitão", hp: 3, diveSpeed: 430, hoverSpeed: 1.6 },
+          plats: [[40,440,1480]],
+          crows: [], coins: rowCoins(300,380,5,60).concat(rowCoins(1000,380,5,60)),
+          fishes: [[760,385]], goal: null
+        },
+        /* ---------- MUNDO 2 ---------- */
+        {
+          name: "Fase 4 · Letreiros de Neon", world: 1, worldW: 2520,
+          plats: [[40,440,180],[300,405,140],[520,360,130],[700,330,190,"x",70,1.1],[980,375,140],[1200,330,130],[1400,380,150],[1630,335,130],[1840,385,150],[2070,340,140],[2280,420,200]],
+          crows: [[600,275,50,1.5],[1060,300,55,1.6],[1480,300,60,1.5],[1920,305,55,1.7],[2160,265,50,1.6]],
+          coins: [].concat(arcCoins(230,415,3,40), rowCoins(545,315,3,40), arcCoins(905,385,3,40), rowCoins(1225,285,3,40), arcCoins(1560,360,3,40), rowCoins(2095,295,3,40), arcCoins(2215,390,3,40)),
+          fishes: [[365,358],[1270,283],[1710,288],[2150,293],[2380,372]],
+          goal: [2395,420]
+        },
+        {
+          name: "Fase 5 · Entre Prédios Altos", world: 1, worldW: 2620,
+          plats: [[40,450,170],[280,410,120],[450,360,120],[640,320,110],[830,360,60],[950,360,60],[1070,330,150],[1300,300,120,"y",55,1.3],[1500,350,130],[1710,310,120],[1900,355,140],[2120,315,120],[2310,370,130],[2470,430,130]],
+          crows: [[520,290,45,1.6],[900,285,45,1.8],[1180,255,55,1.6],[1600,280,55,1.7],[1980,280,55,1.8],[2200,240,45,1.7]],
+          coins: [].concat(arcCoins(215,425,3,38), rowCoins(475,315,3,38), arcCoins(755,340,3,38), rowCoins(1100,285,3,38), arcCoins(1430,320,3,38), rowCoins(2045,330,3,38), arcCoins(2250,345,3,38)),
+          fishes: [[505,313],[1135,283],[1770,263],[2180,268],[2520,382]],
+          goal: [2510,430]
+        },
+        {
+          name: "Fase 6 · Chefona: A Corva Rainha", world: 1, worldW: 1560, boss: { name: "Corva Rainha", hp: 4, diveSpeed: 500, hoverSpeed: 2.0 },
+          plats: [[40,440,1480]],
+          crows: [], coins: rowCoins(280,380,5,60).concat(rowCoins(1020,380,5,60)),
+          fishes: [[500,385],[1010,385]], goal: null
+        },
+        /* ---------- MUNDO 3 ---------- */
+        {
+          name: "Fase 7 · Subindo a Torre", world: 2, worldW: 2720,
+          plats: [[40,450,170],[285,405,120],[470,355,115],[650,310,180,"x",80,1.4],[920,350,120],[1110,305,115],[1300,350,130],[1510,300,115],[1690,345,125],[1890,295,180,"x",75,1.5],[2160,340,120],[2350,300,115],[2530,360,160]],
+          crows: [[545,280,45,1.8],[990,275,50,1.9],[1390,275,55,1.8],[1780,270,50,2.0],[2240,265,50,1.9],[2430,225,45,2.0]],
+          coins: [].concat(arcCoins(215,420,3,38), rowCoins(495,310,3,38), arcCoins(850,330,3,38), rowCoins(1330,305,3,38), arcCoins(1620,320,3,38), rowCoins(2090,315,3,38), arcCoins(2465,330,3,38)),
+          fishes: [[525,308],[1180,258],[1590,253],[2010,248],[2430,253],[2600,313]],
+          goal: [2605,360]
+        },
+        {
+          name: "Fase 8 · Céu de Tempestade", world: 2, worldW: 2820,
+          plats: [[40,450,160],[270,400,105],[440,350,105],[620,390,105],[800,335,100],[960,290,170,"y",60,1.6],[1210,340,110],[1390,300,105],[1570,350,110],[1760,305,100],[1930,350,170,"x",85,1.7],[2190,310,105],[2370,355,110],[2560,315,105],[2680,380,120]],
+          crows: [[490,275,40,2.0],[700,300,45,2.1],[1060,240,50,2.0],[1470,225,45,2.2],[1840,230,45,2.1],[2280,235,45,2.2],[2470,280,45,2.1]],
+          coins: [].concat(arcCoins(205,420,3,36), rowCoins(465,305,3,36), arcCoins(730,365,3,36), rowCoins(1240,295,3,36), arcCoins(1685,325,3,36), rowCoins(2110,285,3,36), arcCoins(2495,330,3,36)),
+          fishes: [[490,303],[1030,240],[1480,253],[2020,258],[2430,308],[2730,333]],
+          goal: [2725,380]
+        },
+        {
+          name: "Fase 9 · Chefão Final: O Rei Corvo", world: 2, worldW: 1560, boss: { name: "Rei Corvo", hp: 5, diveSpeed: 560, hoverSpeed: 2.4, adds: true },
+          plats: [[40,440,1480]],
+          crows: [], coins: rowCoins(260,380,5,60).concat(rowCoins(1040,380,5,60)),
+          fishes: [[420,385],[760,385],[1100,385]], goal: null
+        }
+      ];
+
+      /* ---------------- Carregar fase ---------------- */
+      function loadLevel(idx) {
+        const d = LEVELS[idx];
+        LV = {
+          def: d, worldW: d.worldW, theme: THEMES[d.world],
+          plats: d.plats.map((p, i) => ({
+            x: p[0], y: p[1], w: p[2], h: 34,
+            move: p[3] ? { axis: p[3], dist: p[4], speed: p[5] } : null,
+            phase: i * 1.7, px: p[0], py: p[1], dx: 0, dy: 0
+          })),
+          crows: d.crows.map(c => ({ baseX: c[0], baseY: c[1], range: c[2], speed: c[3], phase: Math.random() * 6.28, x: c[0], y: c[1], w: 48, h: 32, alive: true })),
+          coins: d.coins.map(c => ({ x: c[0], y: c[1], w: 22, h: 22, taken: false, phase: Math.random() * 6.28 })),
+          fishes: d.fishes.map(f => ({ x: f[0], y: f[1], w: 34, h: 24, taken: false, phase: Math.random() * 6.28 })),
+          fishTotal: d.fishes.length, fishGot: 0, coinsGot: 0,
+          goal: d.goal ? { x: d.goal[0], y: d.goal[1] - 74, w: 46, h: 74 } : null,
+          boss: null, bossDone: false, clearTimer: -1
+        };
+        if (d.boss) {
+          LV.boss = {
+            name: d.boss.name, hp: d.boss.hp, hpMax: d.boss.hp,
+            diveSpeed: d.boss.diveSpeed, hoverSpeed: d.boss.hoverSpeed, adds: !!d.boss.adds,
+            x: d.worldW / 2 - 60, y: 120, w: 120, h: 84,
+            state: "hover", t: 0, tx: 0, ty: 0, invuln: 0, addedCrows: false, dead: false
+          };
+        }
+        player.x = 70; player.y = 360; player.vx = 0; player.vy = 0;
+        player.face = 1; player.jumps = 0; player.invuln = 0; player.dead = false;
+        particles = []; floaters = [];
+        G.camX = 0;
+        G.snap = { score: G.score, coins: G.coins, fish: G.fish, lives: G.lives };
+        updateHUD();
+        updateBossBar();
+      }
+
+      /* ---------------- Entrada: teclado e toque ---------------- */
+      const input = { left: false, right: false, jumpHeld: false };
+      function pressJump() {
+        if (G.state !== "playing") return;
+        if (player.onGround || player.coyote > 0) {
+          player.vy = -790 * CAT.jump; player.jumps = 1; player.onGround = false; player.coyote = 0;
+          sfx.jump();
+          addParticles(player.x + player.w / 2, player.y + player.h, 5, "#cfd4ff", 120, 60);
+        } else if (player.jumps >= 1 && player.jumps < CAT.maxJumps) {
+          player.vy = -720 * CAT.jump; player.jumps++;
+          sfx.djump();
+          addParticles(player.x + player.w / 2, player.y + player.h, 8, "#7be3ff", 160, 90);
+        } else {
+          player.jumpBuffer = 0.12;
+        }
+      }
+      function releaseJump() {
+        if (player.vy < -270) player.vy = -270;
+      }
+
+      const KEYMAP = {
+        ArrowLeft: "left", KeyA: "left",
+        ArrowRight: "right", KeyD: "right"
+      };
+      window.addEventListener("keydown", (e) => {
+        if (KEYMAP[e.code]) { input[KEYMAP[e.code]] = true; e.preventDefault(); }
+        else if (e.code === "ArrowUp" || e.code === "KeyW" || e.code === "Space") {
+          if (!e.repeat) { input.jumpHeld = true; pressJump(); }
+          e.preventDefault();
+        }
+        else if (e.code === "KeyP" || e.code === "Escape") { togglePause(); }
+        else if (e.code === "KeyM") { toggleMute(); }
+        else if (e.code === "Enter") {
+          if (G.state === "menu") openCats();
+          else if (G.state === "cats") startGame();
+          else if (G.state === "clear") nextLevel();
+        }
+      });
+      window.addEventListener("keyup", (e) => {
+        if (KEYMAP[e.code]) input[KEYMAP[e.code]] = false;
+        else if (e.code === "ArrowUp" || e.code === "KeyW" || e.code === "Space") { input.jumpHeld = false; releaseJump(); }
+      });
+
+      function bindTouch(id, down, up) {
+        const el = $(id);
+        const start = (e) => { e.preventDefault(); el.classList.add("on"); down(); };
+        const end = (e) => { e.preventDefault(); el.classList.remove("on"); if (up) up(); };
+        el.addEventListener("pointerdown", start);
+        el.addEventListener("pointerup", end);
+        el.addEventListener("pointercancel", end);
+        el.addEventListener("pointerleave", end);
+        el.addEventListener("contextmenu", (e) => e.preventDefault());
+      }
+      bindTouch("btnLeft",  () => { input.left = true; },  () => { input.left = false; });
+      bindTouch("btnRight", () => { input.right = true; }, () => { input.right = false; });
+
+      /* Pular tocando em qualquer lugar da tela do jogo (menos nos botões
+         de direção e nos botões do topo). */
+      const stageEl = $("stage");
+      stageEl.addEventListener("pointerdown", (e) => {
+        if (e.target.closest(".touch, .hud, .overlay")) return;
+        if (G.state !== "playing") return;
+        input.jumpHeld = true;
+        pressJump();
+      });
+      const stageJumpEnd = (e) => {
+        if (e.target.closest && e.target.closest(".touch, .hud, .overlay")) return;
+        if (input.jumpHeld) { input.jumpHeld = false; releaseJump(); }
+      };
+      stageEl.addEventListener("pointerup", stageJumpEnd);
+      stageEl.addEventListener("pointercancel", stageJumpEnd);
+      stageEl.addEventListener("contextmenu", (e) => e.preventDefault());
+
+      /* ============================================================
+         LÓGICA DO JOGO
+         ============================================================ */
+      const GRAV = 2100, SPEED = 220;
+
+      function hurtPlayer(fromX) {
+        if (player.invuln > 0 || player.dead) return;
+        G.lives--;
+        sfx.hurt();
+        G.shake = 9;
+        addParticles(player.x + player.w / 2, player.y + player.h / 2, 10, "#ff5d7a", 240, 160);
+        updateHUD();
+        if (G.lives <= 0) { gameOver(); return; }
+        player.invuln = 1.7;
+        player.vy = -400;
+        player.vx = (player.x + player.w / 2 < fromX ? -1 : 1) * 230;
+        player.onGround = false;
+      }
+
+      function respawn() {
+        G.lives--;
+        updateHUD();
+        if (G.lives <= 0) { gameOver(); return; }
+        sfx.hurt();
+        player.x = 70; player.y = 340; player.vx = 0; player.vy = 0;
+        player.invuln = 1.7; player.jumps = 0;
+        addParticles(player.x + 20, player.y + 20, 10, "#7be3ff", 200, 140);
+      }
+
+      function updatePlayer(dt) {
+        const p = player;
+        // movimento horizontal
+        const dir = (input.right ? 1 : 0) - (input.left ? 1 : 0);
+        if (dir !== 0) { p.vx = dir * SPEED * CAT.speed; p.face = dir; }
+        else {
+          // desacelera rápido
+          p.vx *= Math.pow(0.0001, dt);
+          if (Math.abs(p.vx) < 4) p.vx = 0;
+        }
+        p.x += p.vx * dt;
+        p.x = clamp(p.x, 0, LV.worldW - p.w);
+
+        // plataformas móveis carregam o gato
+        if (p.onGround && p.groundPlat) { p.x += p.groundPlat.dx; p.y += p.groundPlat.dy; }
+
+        // gravidade e movimento vertical
+        const prevBottom = p.y + p.h;
+        p.vy = Math.min(p.vy + GRAV * dt, 1150);
+        p.y += p.vy * dt;
+
+        const wasGround = p.onGround;
+        p.onGround = false; p.groundPlat = null;
+        if (p.vy >= 0) {
+          for (const pl of LV.plats) {
+            if (p.x + p.w > pl.px + 4 && p.x < pl.px + pl.w - 4) {
+              if (prevBottom <= pl.py + 9 && p.y + p.h >= pl.py) {
+                p.y = pl.py - p.h; p.vy = 0; p.onGround = true; p.groundPlat = pl;
+              }
+            }
+          }
+        }
+        if (p.onGround) {
+          p.jumps = 0; p.coyote = 0.1;
+          if (p.jumpBuffer > 0) { p.jumpBuffer = 0; p.vy = -790 * CAT.jump; p.jumps = 1; p.onGround = false; sfx.jump(); }
+        } else if (wasGround) {
+          // acabou de sair da plataforma: mantém coyote
+        } else {
+          p.coyote = Math.max(0, p.coyote - dt);
+        }
+        p.jumpBuffer = Math.max(0, p.jumpBuffer - dt);
+        p.invuln = Math.max(0, p.invuln - dt);
+        if (p.onGround && Math.abs(p.vx) > 20) p.animT += dt; else p.animT += dt * 0.25;
+
+        // caiu do telhado
+        if (p.y > H + 130) respawn();
+      }
+
+      function updatePlats() {
+        for (const pl of LV.plats) {
+          const ox = pl.px, oy = pl.py;
+          if (pl.move) {
+            const s = Math.sin(G.time * pl.move.speed + pl.phase) * pl.move.dist;
+            if (pl.move.axis === "x") { pl.px = pl.x + s; pl.py = pl.y; }
+            else { pl.px = pl.x; pl.py = pl.y + s; }
+          }
+          pl.dx = pl.px - ox; pl.dy = pl.py - oy;
+        }
+      }
+
+      function updateCrows(dt) {
+        for (const c of LV.crows) {
+          if (!c.alive) continue;
+          c.x = c.baseX + Math.sin(G.time * c.speed + c.phase) * c.range;
+          c.y = c.baseY + Math.sin(G.time * 2.2 + c.phase) * 11;
+          if (overlap(player, c)) {
+            const stomp = player.vy > 60 && (player.y + player.h) - c.y < 24;
+            if (stomp) {
+              c.alive = false;
+              player.vy = -540; player.jumps = 1;
+              G.score += 150; sfx.stomp();
+              addParticles(c.x + 24, c.y + 16, 12, "#3a3f66", 260, 180);
+              addFloater(c.x + 24, c.y - 6, "+150", "#ffd23e");
+              updateHUD();
+            } else {
+              hurtPlayer(c.x + c.w / 2);
+            }
+          }
+        }
+      }
+
+      function updatePickups() {
+        for (const c of LV.coins) {
+          if (c.taken) continue;
+          const box = { x: c.x - 3, y: c.y - 3, w: 28, h: 28 };
+          if (overlap(player, box)) {
+            c.taken = true; LV.coinsGot++;
+            G.coins++; G.score += 25; sfx.coin();
+            addParticles(c.x + 11, c.y + 11, 6, "#ffd23e", 150, 120);
+            updateHUD();
+          }
+        }
+        for (const f of LV.fishes) {
+          if (f.taken) continue;
+          if (overlap(player, f)) {
+            f.taken = true; LV.fishGot++;
+            const pts = 100 * CAT.fishMult;
+            G.fish++; G.score += pts; sfx.fish();
+            addParticles(f.x + 17, f.y + 12, 9, "#ff9f43", 190, 140);
+            addFloater(f.x + 17, f.y - 8, "+" + pts, "#ffb35e");
+            updateHUD();
+          }
+        }
+      }
+
+      function updateBoss(dt) {
+        const b = LV.boss;
+        if (!b || b.dead) return;
+        b.t += dt;
+        b.invuln = Math.max(0, b.invuln - dt);
+        const pcx = player.x + player.w / 2;
+
+        if (b.state === "hover") {
+          const targetX = clamp(pcx - b.w / 2, 30, LV.worldW - b.w - 30);
+          b.x += clamp(targetX - b.x, -b.hoverSpeed * 95 * dt, b.hoverSpeed * 95 * dt);
+          b.y = 105 + Math.sin(G.time * 2.1) * 22;
+          if (b.t > 2.4) { b.state = "aim"; b.t = 0; }
+        } else if (b.state === "aim") {
+          b.y = 95 + Math.sin(G.time * 6) * 5;
+          if (b.t > 0.55) {
+            b.state = "dive"; b.t = 0;
+            b.tx = pcx; b.ty = 428;
+            const dx = b.tx - (b.x + b.w / 2), dy = b.ty - (b.y + b.h / 2);
+            const len = Math.max(1, Math.hypot(dx, dy));
+            b.vx = dx / len * b.diveSpeed; b.vy = dy / len * b.diveSpeed;
+          }
+        } else if (b.state === "dive") {
+          b.x += b.vx * dt; b.y += b.vy * dt;
+          if (b.y + b.h >= 440 || b.t > 1.6) { b.state = "rise"; b.t = 0; }
+        } else if (b.state === "rise") {
+          b.y -= 260 * dt;
+          b.x += clamp(pcx - b.w / 2 - b.x, -120 * dt, 120 * dt);
+          if (b.y <= 110) { b.state = "hover"; b.t = 0; }
+        } else if (b.state === "stunned") {
+          b.y += 60 * dt;
+          if (b.t > 0.9) { b.state = "rise"; b.t = 0; }
+        }
+        b.x = clamp(b.x, 10, LV.worldW - b.w - 10);
+        b.y = Math.min(b.y, 440 - b.h);
+
+        // Rei Corvo chama reforços com metade da vida
+        if (b.adds && !b.addedCrows && b.hp <= Math.ceil(b.hpMax / 2)) {
+          b.addedCrows = true;
+          LV.crows.push(
+            { baseX: 300, baseY: 250, range: 90, speed: 2.0, phase: 0.5, x: 300, y: 250, w: 48, h: 32, alive: true },
+            { baseX: LV.worldW - 350, baseY: 250, range: 90, speed: 2.0, phase: 3.4, x: LV.worldW - 350, y: 250, w: 48, h: 32, alive: true }
+          );
+          addFloater(b.x + b.w / 2, b.y - 12, "Reforços!", "#ff8fa3");
+        }
+
+        // contato com o jogador
+        if (overlap(player, b)) {
+          const stomp = player.vy > 60 && (player.y + player.h) - b.y < 30;
+          if (stomp && b.invuln <= 0 && b.state !== "stunned") {
+            b.hp--; b.invuln = 1.3; b.state = "stunned"; b.t = 0;
+            player.vy = -580; player.jumps = 1;
+            G.score += 300; sfx.bossHit(); G.shake = 7;
+            addParticles(b.x + b.w / 2, b.y + 20, 16, "#ffb35e", 320, 220);
+            addFloater(b.x + b.w / 2, b.y - 10, "+300", "#ffd23e");
+            updateHUD(); updateBossBar();
+            if (b.hp <= 0) {
+              b.dead = true;
+              G.score += 1000;
+              addParticles(b.x + b.w / 2, b.y + b.h / 2, 42, "#ffd23e", 420, 320);
+              addParticles(b.x + b.w / 2, b.y + b.h / 2, 26, "#3a3f66", 380, 280);
+              addFloater(b.x + b.w / 2, b.y - 16, "+1000", "#7be3ff");
+              LV.clearTimer = 1.4;
+              updateHUD(); updateBossBar();
+            }
+          } else if (!stomp) {
+            hurtPlayer(b.x + b.w / 2);
+          }
+        }
+      }
+
+      function update(dt) {
+        updatePlats();
+        updatePlayer(dt);
+        if (G.state !== "playing") return;
+        updateCrows(dt);
+        updateBoss(dt);
+        updatePickups();
+
+        // objetivo: a portinha no fim do telhado
+        if (LV.goal && overlap(player, LV.goal)) levelClear();
+
+        if (LV.clearTimer > 0) {
+          LV.clearTimer -= dt;
+          if (LV.clearTimer <= 0) levelClear();
+        }
+
+        // câmera segue o gato
+        const target = clamp(player.x + player.w / 2 - W * 0.42, 0, Math.max(0, LV.worldW - W));
+        G.camX += (target - G.camX) * Math.min(1, dt * 7);
+
+        for (const pt of particles) {
+          pt.life -= dt; pt.vy += 700 * dt; pt.x += pt.vx * dt; pt.y += pt.vy * dt;
+        }
+        particles = particles.filter(pt => pt.life > 0);
+        for (const f of floaters) { f.life -= dt; f.y -= 42 * dt; }
+        floaters = floaters.filter(f => f.life > 0);
+        G.shake = Math.max(0, G.shake - dt * 26);
+      }
+
+      /* ---------------- Fluxo do jogo ---------------- */
+      function show(id) {
+        ["ovMenu", "ovCats", "ovPause", "ovClear", "ovOver", "ovWin"].forEach(o => $(o).classList.toggle("show", o === id));
+        // Botões de direção (◀ ▶) só durante a partida: somem no menu,
+        // na escolha de gato, na pausa e nas telas de fim de jogo/vitória.
+        $("touch").classList.toggle("live", G.state === "playing");
+        // Fora da partida, solta qualquer direção que estivesse pressionada.
+        if (G.state !== "playing") { input.left = false; input.right = false; }
+      }
+      function openCats() {
+        buildCatGrid();
+        G.state = "cats";
+        show("ovCats");
+      }
+      function buildCatGrid() {
+        const grid = $("catGrid");
+        grid.innerHTML = "";
+        CATS.forEach(cat => {
+          const card = document.createElement("button");
+          card.type = "button";
+          card.className = "cat-card" + (cat.id === CAT.id ? " sel" : "");
+          const cv = document.createElement("canvas");
+          cv.width = 132; cv.height = 96;
+          paintCat(cv.getContext("2d"), cat, { x: 64, y: 56, face: 1, scale: 1.5, t: 1.2, legMode: "stand", eyeHappy: false });
+          const nm = document.createElement("div"); nm.className = "cat-name"; nm.textContent = cat.name;
+          const ab = document.createElement("div"); ab.className = "cat-ability"; ab.textContent = cat.ability;
+          const ds = document.createElement("div"); ds.className = "cat-desc"; ds.textContent = cat.desc;
+          card.appendChild(cv); card.appendChild(nm); card.appendChild(ab); card.appendChild(ds);
+          card.addEventListener("click", () => { selectCat(cat.id); audio(); sfx.coin(); });
+          grid.appendChild(card);
+        });
+      }
+      function startGame() {
+        G.score = 0; G.coins = 0; G.fish = 0; G.lives = CAT.lives; G.level = 0;
+        loadLevel(0);
+        G.state = "playing";
+        show(null);
+        audio();
+      }
+      function levelClear() {
+        if (G.state !== "playing") return;
+        G.state = "clear";
+        let bonus = 250;
+        let msg = "O gatinho chegou ao fim do telhado!";
+        if (LV.def.boss) { bonus = 0; msg = LV.def.boss.name + " foi derrotado. O caminho está livre!"; }
+        else if (LV.fishGot === LV.fishTotal) { bonus += 150; msg = "Você pegou TODOS os peixes da fase! Bônus de 150 pts."; }
+        G.score += bonus;
+        saveRecord();
+        updateHUD();
+        if (G.level >= LEVELS.length - 1) {
+          sfx.win();
+          $("winScore").textContent = G.score;
+          $("winFish").textContent = G.fish;
+          $("winRecord").textContent = record;
+          G.state = "win";
+          show("ovWin");
+          return;
+        }
+        sfx.clear();
+        $("clearTitle").textContent = LV.def.boss ? "Chefão derrotado!" : "Fase completa!";
+        $("clearMsg").textContent = msg;
+        $("clearFish").textContent = LV.fishGot + "/" + LV.fishTotal;
+        $("clearCoins").textContent = LV.coinsGot;
+        $("clearScore").textContent = G.score;
+        show("ovClear");
+      }
+      function nextLevel() {
+        G.level++;
+        loadLevel(G.level);
+        G.state = "playing";
+        show(null);
+      }
+      function restartLevel() {
+        G.score = G.snap.score; G.coins = G.snap.coins; G.fish = G.snap.fish; G.lives = Math.max(G.snap.lives, 1);
+        loadLevel(G.level);
+        G.state = "playing";
+        show(null);
+      }
+      function gameOver() {
+        if (G.state === "over") return;
+        G.state = "over";
+        player.dead = true;
+        saveRecord();
+        sfx.over();
+        $("overScore").textContent = G.score;
+        $("overRecord").textContent = record;
+        show("ovOver");
+      }
+      function toMenu() {
+        G.state = "menu";
+        loadLevel(0);
+        $("menuRecord").textContent = "Recorde: " + record + " pts";
+        show("ovMenu");
+      }
+      function togglePause() {
+        if (G.state === "playing") { G.state = "paused"; show("ovPause"); }
+        else if (G.state === "paused") { G.state = "playing"; show(null); }
+      }
+      function toggleMute() {
+        muted = !muted;
+        $("btnMute").textContent = muted ? "🔇" : "🔊";
+        if (!muted) sfx.coin();
+      }
+
+      /* ---------------- HUD ---------------- */
+      function updateHUD() {
+        let hearts = "";
+        for (let i = 0; i < CAT.lives; i++) hearts += i < G.lives ? "♥" : '<span class="off">♥</span>';
+        $("hearts").innerHTML = hearts;
+        $("scoreChip").textContent = G.score + " pts";
+        $("coinCount").textContent = G.coins;
+        $("fishCount").textContent = G.fish;
+        if (LV) {
+          $("lvlPhase").textContent = LV.def.name.split("·")[0].trim();
+          $("lvlWorld").textContent = " — " + THEMES[LV.def.world].name;
+        }
+      }
+      function updateBossBar() {
+        const bar = $("bossbar");
+        if (LV && LV.boss && !LV.boss.dead) {
+          bar.style.display = "block";
+          $("bossName").textContent = LV.boss.name;
+          $("bossFill").style.width = (LV.boss.hp / LV.boss.hpMax * 100) + "%";
+        } else {
+          bar.style.display = "none";
+        }
+      }
+
+      /* ---------------- Botões das telas ---------------- */
+      $("btnPlay").addEventListener("click", openCats);
+      $("btnStartCat").addEventListener("click", startGame);
+      $("btnBackCats").addEventListener("click", toMenu);
+      $("btnChangeCat").addEventListener("click", () => { toMenu(); openCats(); });
+      $("btnNext").addEventListener("click", nextLevel);
+      $("btnAgain").addEventListener("click", startGame);
+      $("btnWinAgain").addEventListener("click", startGame);
+      $("btnResume").addEventListener("click", togglePause);
+      $("btnRestartLevel").addEventListener("click", restartLevel);
+      $("btnQuitMenu").addEventListener("click", toMenu);
+      $("btnOverMenu").addEventListener("click", toMenu);
+      $("btnWinMenu").addEventListener("click", toMenu);
+      $("btnPause").addEventListener("click", () => { if (G.state === "playing" || G.state === "paused") togglePause(); });
+      $("btnMute").addEventListener("click", toggleMute);
+
+      /* ============================================================
+         DESENHO (estilo cartoon, tudo em canvas)
+         ============================================================ */
+      const STARS = [];
+      for (let i = 0; i < 110; i++) STARS.push({ x: Math.random() * W, y: Math.random() * 330, r: Math.random() * 1.7 + 0.5, tw: Math.random() * 6.28 });
+
+      function rr(x, y, w, h, r) {
+        ctx.beginPath();
+        ctx.moveTo(x + r, y);
+        ctx.arcTo(x + w, y, x + w, y + h, r);
+        ctx.arcTo(x + w, y + h, x, y + h, r);
+        ctx.arcTo(x, y + h, x, y, r);
+        ctx.arcTo(x, y, x + w, y, r);
+        ctx.closePath();
+      }
+
+      function drawSkyline(off, color, baseY, seed, hMin, hMax, bw) {
+        ctx.fillStyle = color;
+        const span = bw + 26;
+        const start = Math.floor(off / span);
+        for (let i = start - 1; i < start + W / span + 2; i++) {
+          const rnd = Math.abs(Math.sin(i * 127.1 + seed * 311.7)) % 1;
+          const hgt = hMin + rnd * (hMax - hMin);
+          const bx = i * span - off;
+          ctx.fillRect(bx, baseY - hgt, bw, hgt + 200);
+          // telhadinho
+          ctx.beginPath();
+          ctx.moveTo(bx - 3, baseY - hgt); ctx.lineTo(bx + bw / 2, baseY - hgt - 14); ctx.lineTo(bx + bw + 3, baseY - hgt);
+          ctx.closePath(); ctx.fill();
+        }
+      }
+
+      function drawBackground() {
+        const th = LV.theme;
+        const grad = ctx.createLinearGradient(0, 0, 0, H);
+        grad.addColorStop(0, th.skyTop); grad.addColorStop(1, th.skyBot);
+        ctx.fillStyle = grad; ctx.fillRect(0, 0, W, H);
+
+        // estrelas
+        for (const s of STARS) {
+          const sx = ((s.x - G.camX * 0.15) % W + W) % W;
+          ctx.globalAlpha = 0.45 + 0.4 * Math.sin(G.time * 2 + s.tw);
+          ctx.fillStyle = "#ffffff";
+          ctx.beginPath(); ctx.arc(sx, s.y, s.r, 0, 6.283); ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+
+        // lua com brilho
+        const mx = W - 130 - G.camX * 0.05 % 40, my = 84;
+        const glow = ctx.createRadialGradient(mx, my, 10, mx, my, 95);
+        glow.addColorStop(0, "rgba(255,244,190,.5)"); glow.addColorStop(1, "rgba(255,244,190,0)");
+        ctx.fillStyle = glow; ctx.fillRect(mx - 100, my - 100, 200, 200);
+        ctx.fillStyle = "#fdf3c4";
+        ctx.beginPath(); ctx.arc(mx, my, 42, 0, 6.283); ctx.fill();
+        ctx.fillStyle = "rgba(214,192,120,.55)";
+        ctx.beginPath(); ctx.arc(mx - 14, my - 8, 8, 0, 6.283); ctx.fill();
+        ctx.beginPath(); ctx.arc(mx + 12, my + 14, 6, 0, 6.283); ctx.fill();
+        ctx.beginPath(); ctx.arc(mx + 16, my - 16, 5, 0, 6.283); ctx.fill();
+
+        drawSkyline(G.camX * 0.3, th.far, 470, 3, 90, 210, 74);
+        drawSkyline(G.camX * 0.55, th.mid, 505, 9, 60, 150, 96);
+
+        // janelinhas acesas na camada do meio
+        ctx.fillStyle = "rgba(255,214,120,.75)";
+        const span = 96 + 26;
+        const off = G.camX * 0.55;
+        const start = Math.floor(off / span);
+        for (let i = start - 1; i < start + 10; i++) {
+          const rnd = Math.abs(Math.sin(i * 57.3 + 11)) % 1;
+          if (rnd > 0.45) continue;
+          const bx = i * span - off + 18 + rnd * 40;
+          ctx.fillRect(bx, 400 + rnd * 60, 7, 9);
+        }
+      }
+
+      function drawPlatform(pl, idx) {
+        const th = LV.theme;
+        const x = pl.px - G.camX, y = pl.py;
+        if (x + pl.w < -20 || x > W + 20) return;
+        // corpo do telhado
+        ctx.fillStyle = th.roof;
+        rr(x, y, pl.w, pl.h + 16, 7); ctx.fill();
+        // telhas
+        ctx.fillStyle = th.roofTop;
+        rr(x, y, pl.w, 15, 7); ctx.fill();
+        ctx.strokeStyle = "rgba(0,0,0,.18)"; ctx.lineWidth = 2;
+        ctx.beginPath();
+        for (let tx = x + 16; tx < x + pl.w - 6; tx += 22) { ctx.moveTo(tx, y + 2); ctx.lineTo(tx, y + 13); }
+        ctx.stroke();
+        // beiral
+        ctx.fillStyle = "rgba(0,0,0,.22)";
+        ctx.fillRect(x, y + pl.h + 8, pl.w, 8);
+        // chaminé decorativa em alguns telhados
+        if (!pl.move && idx % 3 === 0 && pl.w > 130) {
+          const cx = x + pl.w * 0.68;
+          ctx.fillStyle = "#8a4b3a";
+          ctx.fillRect(cx, y - 26, 22, 26);
+          ctx.fillStyle = "#a55f4a";
+          ctx.fillRect(cx - 3, y - 31, 28, 7);
+        }
+        // antena em outros
+        if (!pl.move && idx % 3 === 1 && pl.w > 110) {
+          const ax = x + pl.w * 0.3;
+          ctx.strokeStyle = "rgba(220,225,255,.6)"; ctx.lineWidth = 2.5;
+          ctx.beginPath(); ctx.moveTo(ax, y); ctx.lineTo(ax, y - 34); ctx.moveTo(ax - 11, y - 26); ctx.lineTo(ax + 11, y - 26); ctx.stroke();
+        }
+      }
+
+      function drawCoin(c) {
+        const x = c.x + 11 - G.camX, y = c.y + 11 + Math.sin(G.time * 3 + c.phase) * 3;
+        if (x < -30 || x > W + 30) return;
+        const sq = Math.abs(Math.cos(G.time * 3.2 + c.phase)) * 0.72 + 0.28;
+        ctx.save(); ctx.translate(x, y); ctx.scale(sq, 1);
+        ctx.fillStyle = "#ffd23e";
+        ctx.beginPath(); ctx.arc(0, 0, 10.5, 0, 6.283); ctx.fill();
+        ctx.strokeStyle = "#d99a00"; ctx.lineWidth = 2.2;
+        ctx.beginPath(); ctx.arc(0, 0, 10.5, 0, 6.283); ctx.stroke();
+        ctx.beginPath(); ctx.arc(0, 0, 5.4, 0, 6.283); ctx.stroke();
+        ctx.restore();
+      }
+
+      function drawFish(f) {
+        const x = f.x + 17 - G.camX, y = f.y + 12 + Math.sin(G.time * 2.6 + f.phase) * 3.5;
+        if (x < -40 || x > W + 40) return;
+        ctx.save(); ctx.translate(x, y); ctx.rotate(Math.sin(G.time * 2.6 + f.phase) * 0.1);
+        ctx.fillStyle = "#ff9f43";
+        ctx.beginPath(); ctx.ellipse(0, 0, 15, 9, 0, 0, 6.283); ctx.fill();
+        ctx.beginPath(); ctx.moveTo(12, 0); ctx.lineTo(21, -8); ctx.lineTo(21, 8); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = "#ffb35e";
+        ctx.beginPath(); ctx.moveTo(-2, -8); ctx.lineTo(4, -14); ctx.lineTo(7, -7); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = "#fff";
+        ctx.beginPath(); ctx.arc(-8, -2, 3.4, 0, 6.283); ctx.fill();
+        ctx.fillStyle = "#20304a";
+        ctx.beginPath(); ctx.arc(-8.6, -2, 1.8, 0, 6.283); ctx.fill();
+        ctx.restore();
+      }
+
+      function drawGoal() {
+        const g = LV.goal; if (!g) return;
+        const x = g.x - G.camX, y = g.y;
+        if (x < -80 || x > W + 80) return;
+        // casinha-porta no telhado
+        ctx.fillStyle = "#6b4a2f";
+        rr(x - 4, y + 16, g.w + 8, g.h - 16, 6); ctx.fill();
+        ctx.fillStyle = "#8a5a36";
+        ctx.beginPath();
+        ctx.moveTo(x - 10, y + 20); ctx.lineTo(x + g.w / 2, y - 8); ctx.lineTo(x + g.w + 10, y + 20); ctx.closePath(); ctx.fill();
+        // porta brilhante
+        const pulse = 0.75 + 0.25 * Math.sin(G.time * 4);
+        ctx.fillStyle = "rgba(255,214,110," + (0.35 * pulse) + ")";
+        rr(x + 4, y + 28, g.w - 8, g.h - 28, 10); ctx.fill();
+        ctx.fillStyle = "#ffd66e";
+        rr(x + 9, y + 33, g.w - 18, g.h - 33, 8); ctx.fill();
+        ctx.fillStyle = "#8a5a1e";
+        ctx.beginPath(); ctx.arc(x + g.w - 14, y + 58, 2.6, 0, 6.283); ctx.fill();
+        // bandeirinha
+        ctx.strokeStyle = "#e8e9ff"; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.moveTo(x + g.w / 2, y - 6); ctx.lineTo(x + g.w / 2, y - 30); ctx.stroke();
+        ctx.fillStyle = "#ff5d7a";
+        ctx.beginPath();
+        ctx.moveTo(x + g.w / 2, y - 30);
+        ctx.quadraticCurveTo(x + g.w / 2 + 12, y - 27 + Math.sin(G.time * 6) * 2, x + g.w / 2 + 22, y - 24);
+        ctx.lineTo(x + g.w / 2, y - 18);
+        ctx.closePath(); ctx.fill();
+      }
+
+      function drawCrowShape(x, y, scale, phase, boss) {
+        const flap = Math.sin(G.time * 11 + phase) * 0.55;
+        ctx.save(); ctx.translate(x, y); ctx.scale(scale, scale);
+        // asa de trás
+        ctx.fillStyle = "#26264a";
+        ctx.save(); ctx.translate(-4, -2); ctx.rotate(-flap - 0.25);
+        ctx.beginPath(); ctx.ellipse(-15, 0, 17, 6.5, 0, 0, 6.283); ctx.fill(); ctx.restore();
+        // corpo
+        ctx.fillStyle = boss ? "#1d1d38" : "#2e2e52";
+        ctx.beginPath(); ctx.ellipse(0, 0, 20, 12.5, 0, 0, 6.283); ctx.fill();
+        // cauda
+        ctx.strokeStyle = boss ? "#1d1d38" : "#2e2e52"; ctx.lineWidth = 5; ctx.lineCap = "round";
+        ctx.beginPath(); ctx.moveTo(-18, 3); ctx.lineTo(-27, 8); ctx.moveTo(-18, 0); ctx.lineTo(-28, 1); ctx.stroke();
+        // asa da frente
+        ctx.fillStyle = "#3d3d6e";
+        ctx.save(); ctx.translate(0, -3); ctx.rotate(-flap);
+        ctx.beginPath(); ctx.ellipse(-11, 0, 16, 6, 0, 0, 6.283); ctx.fill(); ctx.restore();
+        // cabeça
+        ctx.fillStyle = boss ? "#23233f" : "#34345c";
+        ctx.beginPath(); ctx.arc(16, -7, 9.5, 0, 6.283); ctx.fill();
+        // bico
+        ctx.fillStyle = "#ffb340";
+        ctx.beginPath(); ctx.moveTo(24, -8); ctx.lineTo(34, -4.5); ctx.lineTo(24, -2); ctx.closePath(); ctx.fill();
+        // olho bravo
+        ctx.fillStyle = "#fff";
+        ctx.beginPath(); ctx.arc(18.5, -8.5, 3.1, 0, 6.283); ctx.fill();
+        ctx.fillStyle = boss ? "#ff3b30" : "#20304a";
+        ctx.beginPath(); ctx.arc(19.4, -8.5, 1.7, 0, 6.283); ctx.fill();
+        ctx.strokeStyle = "#10101f"; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(13, -13); ctx.lineTo(23, -11); ctx.stroke();
+        if (boss) {
+          // coroa dourada
+          ctx.fillStyle = "#ffd23e";
+          ctx.beginPath();
+          ctx.moveTo(8, -15); ctx.lineTo(10, -22); ctx.lineTo(14, -16.5); ctx.lineTo(17, -23); ctx.lineTo(20, -16.5); ctx.lineTo(24, -21); ctx.lineTo(25, -14);
+          ctx.closePath(); ctx.fill();
+          ctx.fillStyle = "#ff5d7a";
+          ctx.beginPath(); ctx.arc(16.5, -16.5, 2, 0, 6.283); ctx.fill();
+        }
+        ctx.restore();
+      }
+
+      /* Desenha um gato (o do jogo ou o retrato nos cartões de escolha)
+         usando a paleta e o padrão de pelagem dele. */
+      function paintCat(c, cat, o) {
+        const pal = cat.pal;
+        const sc = o.scale || 1;
+        c.save(); c.translate(o.x, o.y); c.scale((o.face || 1) * sc, sc);
+
+        // rabo
+        c.strokeStyle = pal.limb; c.lineWidth = 6.5; c.lineCap = "round";
+        const wag = Math.sin(o.t * 4.5) * 4;
+        c.beginPath(); c.moveTo(-15, 7); c.quadraticCurveTo(-27, 4, -28, -9 + wag); c.stroke();
+        c.strokeStyle = pal.tip;
+        c.beginPath(); c.moveTo(-27.4, -4 + wag * 0.8); c.quadraticCurveTo(-28, -7 + wag, -28, -9 + wag); c.stroke();
+
+        // perninhas
+        c.strokeStyle = pal.limb; c.lineWidth = 6;
+        const step = o.legMode === "run" ? Math.sin(o.t * 17) * 7 : 0;
+        c.beginPath();
+        if (o.legMode === "air") { c.moveTo(-7, 11); c.lineTo(-9, 17); c.moveTo(8, 11); c.lineTo(12, 16); }
+        else { c.moveTo(-7, 11); c.lineTo(-7 + step, 18); c.moveTo(8, 11); c.lineTo(8 - step, 18); }
+        c.stroke();
+
+        // corpo
+        c.fillStyle = pal.body;
+        c.beginPath(); c.ellipse(0, 3, 17.5, 12, 0, 0, 6.283); c.fill();
+        // manchas da tricolor (recortadas no formato do corpo)
+        if (cat.pattern === "calico") {
+          c.save();
+          c.beginPath(); c.ellipse(0, 3, 17.5, 12, 0, 0, 6.283); c.clip();
+          c.fillStyle = "#e07f2e";
+          c.beginPath(); c.ellipse(-8, -2, 8.5, 6.5, 0.4, 0, 6.283); c.fill();
+          c.fillStyle = "#3a3a44";
+          c.beginPath(); c.ellipse(8, 7, 8, 6, -0.3, 0, 6.283); c.fill();
+          c.restore();
+        }
+        // barriga clara
+        c.fillStyle = pal.belly;
+        c.beginPath(); c.ellipse(3, 7, 10, 7, 0, 0, 6.283); c.fill();
+        // listras (laranja e cinza listrado)
+        if (cat.pattern === "listras") {
+          c.strokeStyle = pal.stripe; c.lineWidth = 2.6;
+          c.beginPath();
+          c.moveTo(-6, -7); c.quadraticCurveTo(-4, -2, -6, 2);
+          c.moveTo(1, -8.5); c.quadraticCurveTo(3, -3, 1, 1);
+          c.stroke();
+        }
+
+        // cabeça
+        c.fillStyle = pal.body;
+        c.beginPath(); c.arc(13, -9, 12, 0, 6.283); c.fill();
+        if (cat.pattern === "calico") {
+          c.save();
+          c.beginPath(); c.arc(13, -9, 12, 0, 6.283); c.clip();
+          c.fillStyle = "#e07f2e";
+          c.beginPath(); c.ellipse(5, -15, 7.5, 6, 0.3, 0, 6.283); c.fill();
+          c.restore();
+        }
+        // orelhas (escuras no siamês)
+        c.fillStyle = cat.pattern === "siames" ? pal.limb : pal.body;
+        c.beginPath(); c.moveTo(4, -17); c.lineTo(6.5, -27); c.lineTo(12, -19); c.closePath(); c.fill();
+        c.beginPath(); c.moveTo(15, -19.5); c.lineTo(21.5, -26.5); c.lineTo(23.5, -16.5); c.closePath(); c.fill();
+        if (cat.pattern !== "siames") {
+          c.fillStyle = pal.ear;
+          c.beginPath(); c.moveTo(6.3, -18.5); c.lineTo(7.6, -23.5); c.lineTo(10.4, -18.8); c.closePath(); c.fill();
+          c.beginPath(); c.moveTo(17.4, -19); c.lineTo(20.8, -23.2); c.lineTo(21.8, -17.6); c.closePath(); c.fill();
+        }
+        // focinho
+        c.fillStyle = pal.muzzle;
+        c.beginPath(); c.ellipse(19, -4.5, 6.5, 4.6, 0, 0, 6.283); c.fill();
+        c.fillStyle = "#ff7d9c";
+        c.beginPath(); c.moveTo(22.5, -7); c.lineTo(25.8, -7); c.lineTo(24.1, -4.6); c.closePath(); c.fill();
+        // olho
+        if (o.eyeHappy) {
+          c.strokeStyle = "#20304a"; c.lineWidth = 2.2;
+          c.beginPath(); c.moveTo(13.5, -11); c.quadraticCurveTo(16.5, -13.5, 19.5, -11); c.stroke();
+        } else {
+          c.fillStyle = pal.eye;
+          c.beginPath(); c.arc(16.8, -11, 2.5, 0, 6.283); c.fill();
+          if (pal.eye !== "#20304a") {
+            c.fillStyle = "#20304a";
+            c.beginPath(); c.arc(17.1, -11, 1.25, 0, 6.283); c.fill();
+          }
+          c.fillStyle = "#fff";
+          c.beginPath(); c.arc(17.6, -11.9, 0.9, 0, 6.283); c.fill();
+        }
+        // bigodes
+        c.strokeStyle = pal.whisker; c.lineWidth = 1.2;
+        c.beginPath();
+        c.moveTo(21, -4); c.lineTo(29, -5.5); c.moveTo(21, -2.4); c.lineTo(28.5, -1.4);
+        c.stroke();
+        c.restore();
+      }
+
+      function drawCat() {
+        const p = player;
+        if (p.invuln > 0 && Math.floor(G.time * 14) % 2 === 0 && G.state === "playing") return; // piscando
+        const cx = p.x + p.w / 2 - G.camX, cy = p.y + p.h / 2;
+        const running = p.onGround && Math.abs(p.vx) > 25;
+        const bob = running ? Math.sin(p.animT * 17) * 2 : Math.sin(G.time * 3) * 1.1;
+        paintCat(ctx, CAT, {
+          x: cx, y: cy + bob * 0.4, face: p.face,
+          t: running ? p.animT : G.time,
+          legMode: !p.onGround ? "air" : (running ? "run" : "stand"),
+          eyeHappy: !p.onGround && p.vy < -60
+        });
+      }
+
+      function render() {
+        ctx.save();
+        if (G.shake > 0) ctx.translate((Math.random() - 0.5) * G.shake, (Math.random() - 0.5) * G.shake);
+        drawBackground();
+        LV.plats.forEach((pl, i) => drawPlatform(pl, i));
+        drawGoal();
+        for (const c of LV.coins) if (!c.taken) drawCoin(c);
+        for (const f of LV.fishes) if (!f.taken) drawFish(f);
+        for (const c of LV.crows) if (c.alive) drawCrowShape(c.x + 24 - G.camX, c.y + 16, 1, c.phase, false);
+        if (LV.boss && !LV.boss.dead) {
+          const b = LV.boss;
+          const blink = b.invuln > 0 && Math.floor(G.time * 16) % 2 === 0;
+          if (!blink) drawCrowShape(b.x + b.w / 2 - G.camX, b.y + b.h / 2, 2.9, 1.3, true);
+          if (b.state === "aim") {
+            ctx.fillStyle = "rgba(255,60,60,.9)";
+            ctx.font = "800 30px 'Baloo 2', sans-serif";
+            ctx.textAlign = "center";
+            ctx.fillText("!", b.x + b.w / 2 - G.camX, b.y - 14);
+          }
+        }
+        drawCat();
+        // partículas
+        for (const pt of particles) {
+          ctx.globalAlpha = Math.max(0, pt.life / pt.max);
+          ctx.fillStyle = pt.color;
+          ctx.beginPath(); ctx.arc(pt.x - G.camX, pt.y, pt.size, 0, 6.283); ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+        // textos flutuantes
+        ctx.textAlign = "center";
+        ctx.font = "800 17px 'Baloo 2', sans-serif";
+        for (const f of floaters) {
+          ctx.globalAlpha = Math.min(1, f.life * 1.6);
+          ctx.fillStyle = f.color;
+          ctx.fillText(f.text, f.x - G.camX, f.y);
+        }
+        ctx.globalAlpha = 1;
+        ctx.restore();
+      }
+
+      /* ---------------- Loop principal ---------------- */
+      let lastTs = 0;
+      function loop(ts) {
+        requestAnimationFrame(loop);
+        const dt = Math.min(0.033, (ts - lastTs) / 1000 || 0.016);
+        lastTs = ts;
+        if (G.state === "playing") { G.time += dt; update(dt); }
+        else if (G.state === "menu" || G.state === "over" || G.state === "win") {
+          G.time += dt;
+          updatePlats();
+          for (const c of LV.crows) {
+            if (!c.alive) continue;
+            c.x = c.baseX + Math.sin(G.time * c.speed + c.phase) * c.range;
+            c.y = c.baseY + Math.sin(G.time * 2.2 + c.phase) * 11;
+          }
+          for (const pt of particles) { pt.life -= dt; pt.vy += 700 * dt; pt.x += pt.vx * dt; pt.y += pt.vy * dt; }
+          particles = particles.filter(pt => pt.life > 0);
+        }
+        render();
+      }
+
+      /* ---------------- Início ---------------- */
+      loadLevel(0);
+      G.state = "menu";
+      $("menuRecord").textContent = "Recorde: " + record + " pts";
+      updateMenuCat();
+      show("ovMenu");
+      requestAnimationFrame(loop);
+    </script>
+  </body>
+</html>
